@@ -3939,10 +3939,10 @@ final class Tab: ObservableObject, Identifiable, Relaying {
         guard !shy else { return }
         let turn = picturing
         let file = Tab.pictureFile(id)
-        Tab.disk.async {
+        Tab.disk.async { [weak self] in
             try? FileManager.default.createDirectory(at: Tab.pictures, withIntermediateDirectories: true)
             let written = (try? data.write(to: file)) != nil
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self, written, picturing == turn else { return }
                 picture = nil
                 pictured = true

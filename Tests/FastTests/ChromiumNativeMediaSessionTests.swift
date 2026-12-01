@@ -284,4 +284,23 @@ struct ChromiumNativeMediaSessionTests {
         #expect(page.media.report.media?.time == 9)
         #expect(page.media.report.media?.duration == 120)
     }
+    
+    @Test func anInitialDurationIsAppliedEvenWhenTimeHasNotMoved() {
+        var tune = Tune(title: "T", duration: 0, elapsed: 0, stamp: 1, playing: true)
+        #expect(tune.absorb(media(0, 215), freshTrack: false, lastTime: 0, now: 9))
+        #expect(tune.duration == 215 && tune.elapsed == 0)
+        // Once the duration is known, another report at the same place does nothing.
+        #expect(!tune.absorb(media(0, 215), freshTrack: false, lastTime: 0, now: 12))
+    }
+
+    @Test func aPurgedSourceIsSkippedWhenChoosingTheNextOwner() {
+        var ownership = ChromiumPlaybackOwnership<Int>()
+        _ = ownership.receive(1, playing: true, metadataAllowed: true)
+        _ = ownership.receive(2, playing: true, metadataAllowed: true)
+        _ = ownership.receive(3, playing: true, metadataAllowed: true)
+        #expect(ownership.owner == 3)
+        // Source 2 goes away without owning the session (as a deallocated page purged in ended).
+        #expect(ownership.end(2) == nil)
+        #expect(ownership.end(3) == 1)
+    }
 }

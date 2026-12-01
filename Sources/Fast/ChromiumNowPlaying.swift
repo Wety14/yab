@@ -139,8 +139,8 @@ final class ChromiumNowPlaying {
     let deadKeys = latest.compactMap { $0.value.page == nil ? $0.key : nil }
     for dead in deadKeys {
         latest.removeValue(forKey: dead)
-        _ = ownership.end(dead)
-    }
+        ownership.end(dead)
+        }
     guard let heir = ownership.end(key),
           let next = latest[heir],
           next.page != nil else {

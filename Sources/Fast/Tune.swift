@@ -774,6 +774,10 @@ extension Tune {
             }
             return true
         }
+        if let media, duration == 0, media.duration > 0, media.duration.isFinite {
+            duration = media.duration
+            return true
+        }
         if freshTrack, duration != 0 {
             duration = 0
             return true

@@ -134,20 +134,25 @@ final class ChromiumNowPlaying {
     }
 
     func ended(_ page: ChromiumPage) {
-    let key = ObjectIdentifier(page)
-    latest.removeValue(forKey: key)
-    let deadKeys = latest.compactMap { $0.value.page == nil ? $0.key : nil }
-    for dead in deadKeys {
-        latest.removeValue(forKey: dead)
-        ownership.end(dead)
+        let key = ObjectIdentifier(page)
+        nativeTokens.removeValue(forKey: key)
+        latest.removeValue(forKey: key)
+        // A page that went away without ending is dropped too, so it is
+        // never named heir.
+        for dead in latest.filter({ $0.value.page == nil }).keys {
+            nativeTokens.removeValue(forKey: dead)
+            latest.removeValue(forKey: dead)
+            ownership.end(dead)
         }
-    guard let heir = ownership.end(key),
-          let next = latest[heir],
-          next.page != nil else {
-        clearNowPlaying()
-        return
-    }
-    publish(next)
+        let heir = ownership.end(key)
+        guard owner === page else { return }
+        clearOwner()
+        // Another page still playing takes macOS's Now Playing over now, as
+        // if it had just started, rather than leaving it blank until that
+        // page happens to report again.
+        guard let heir, let next = latest[heir], let nextPage = next.page else { return }
+        ownership.take(heir)
+        receive(next.report, page: nextPage)
     }
 
     /// WebKit owns its native system session. Invalidate CEF commands and

@@ -2155,7 +2155,7 @@ struct ChatInfo: View {
     /// "today at 15:45", "Monday", "Sep 12".
     static func when(_ date: Date) -> String {
         let calendar = Calendar.current
-        let format = DateFormatter()
+        let format = AppDates.formatter()
         if calendar.isDateInToday(date) {
             format.dateFormat = "HH:mm"
             return "today at " + format.string(from: date)
@@ -2180,6 +2180,9 @@ struct ChatModelLine: View {
     let browser: Browser
     let chat: Chat?
     @ObservedObject private var defaults = ModelDefaults.shared
+    @ObservedObject private var gemini = GeminiAccount.shared
+    @ObservedObject private var setup = AgentSetupModel.shared
+    @ObservedObject private var accounts = PlanAccounts.shared
 
     private var cli: String { chat?.cli ?? browser.chatAgent }
     private var model: String? { chat.map { Agents.shared.session($0.id)?.model ?? $0.model } ?? browser.chatChoice.model }
@@ -2951,9 +2954,13 @@ extension Agents {
             session(root(of: id))?.nativeOriginTab = first.id
         }
         if let session = session(id), session.state.live {
-            session.saying.append(words)
-            session.carrying.append(carried)
-            session.attaching.append(sent)
+            // The queue's words are the last of `saying`: a message sent now
+            // is heard back before them, so it goes ahead of them. Cursor
+            // queues a steer too, after the rest.
+            let waiting = later || session.cursor != nil ? 0 : session.queue.count
+            session.saying.insert(words, at: max(0, session.saying.count - waiting))
+            session.carrying.insert(carried, at: max(0, session.carrying.count - waiting))
+            session.attaching.insert(sent, at: max(0, session.attaching.count - waiting))
             if later { queue(id, message) } else { _ = steer(id, message) }
             return
         }

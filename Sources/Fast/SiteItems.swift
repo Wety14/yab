@@ -335,6 +335,9 @@ final class SiteItems: ObservableObject {
     private var watching: AnyCancellable?
 
     private func follow(_ id: String, tab: Tab, key: String) {
+        // One task a thing: a new one takes the button from the last, so
+        // a follow-up in an older chat can't paint over the newer task's face.
+        followed = followed.filter { $0.value.tab != tab.id || $0.value.key != key }
         followed[id] = Followed(tab: tab.id, key: key, said: nil)
         if watching == nil {
             watching = Agents.shared.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.update() }
@@ -361,7 +364,10 @@ final class SiteItems: ObservableObject {
                 let tip = ["work": "\(name) is on it", "hand": "\(name) needs you", "done": "Done"][face]
                 tell(tab, followed.key, face, tip: tip)
             }
-            if face != "work", face != "hand" { self.followed[id] = nil }
+            // A task that ended can start again (a follow-up in its chat, a
+            // subagent's report, a queued message): followed until it or
+            // its tab is gone, so the face goes back to work, not a stale tick.
+            if session == nil { self.followed[id] = nil }
         }
         if followed.isEmpty { watching = nil }
     }
@@ -496,7 +502,7 @@ final class SiteItems: ObservableObject {
         switch state(skill) {
         case .on where footQuiet(skill): return "Buttons only: you skipped its suggestions 3 times this week"
         case .on: return "Buttons in its own rows, and ⌘J over what you point at"
-        case .never(let since): return "Off since \(since.formatted(.dateTime.month(.abbreviated).day())), you chose Never"
+        case .never(let since): return "Off since \(since.formatted(AppDates.dateTime.month(.abbreviated).day())), you chose Never"
         case .quiet: return "Hidden, unused for 2 weeks"
         case .everywhereOff: return "Off with every site"
         }

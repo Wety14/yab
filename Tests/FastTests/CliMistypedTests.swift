@@ -18,7 +18,7 @@ struct CliMistypedTests {
                       // Near a command's letters, but a word of its own.
                       ["email"], ["save"], ["very"], ["hello"],
                       ["what's new?"], ["https://example.com"], [],
-                      // What the agent answers itself.
+                      // What only `yab agent` answers itself.
                       ["list"], ["stop", "a1b2"], ["steer", "a1b2", "slower"], ["memory"],
                       // A flag first is the task's own, or a mistake the agent names.
                       ["--model", "opus", "tabs"]])
@@ -38,5 +38,12 @@ struct CliMistypedTests {
     /// `yab agent WORD` is a task as typed: only a bare `yab WORD` is asked.
     @Test func agentWordsAreATask() {
         #expect(Cli.command(["agent", "tabs"]) == "agent")
+    }
+
+    /// `yab settings` is the command only before a verb, a flag or nothing: the rest is a task.
+    @Test func settingsIsACommandOnlyBeforeAVerb() {
+        #expect(Cli.command(["settings", "make", "it", "dark"]) == "")
+        #expect(Cli.command(["settings", "--socket", "s", "show"]) == "settings")
+        #expect(Cli.command(["settings"]) == "settings")
     }
 }

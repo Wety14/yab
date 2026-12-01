@@ -214,16 +214,23 @@ enum DayThreads {
         return Naming(topic: topic, doing: doing, done: done, line: line)
     }
 
-    /// What the model is told, for every thread.
+    /// What every model is told, for every thread. It names no example:
+    /// the Mac's model, whose answer takes its shape from `ThreadNaming`,
+    /// copied the example names into threads about anything else (#1058).
     static let instructions = """
     You name what someone was doing in their web browser, from the pages of one stretch of their day and what they did on them. \
+    Write in the pages' own language. No quotes, no dashes, no site names unless the site is the subject. \
+    Never repeat passwords, codes, card numbers, addresses or anything private.
+    """
+
+    /// The four lines a model that answers in text writes, read by
+    /// `naming(_:)`, with an example of each.
+    static let lines = """
     Reply with exactly four lines and nothing else:
     Topic: two to four words, a noun phrase for a list (Arc and Dia pricing)
     Doing: what they were doing, starting with a verb ending in -ing, three to seven words (Comparing Arc and Dia pricing)
     Done: the same in the past tense (Compared Arc and Dia pricing)
     Line: one plain sentence of what happened or what they found, under 120 characters, only facts the pages show
-    Write in the pages' own language. No quotes, no dashes, no site names unless the site is the subject. \
-    Never repeat passwords, codes, card numbers, addresses or anything private.
     """
 
     /// The pages and acts of a thread, as the model is asked about them.
@@ -267,7 +274,13 @@ enum DayThreads {
             .filter { !$0.isEmpty }.joined(separator: " ") + " "
         let today = calendar.startOfDay(for: now)
         func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: today)! }
-        func at(_ base: Date, _ hour: Int) -> Date { calendar.date(byAdding: .hour, value: hour, to: base)! }
+        // Hours on the clock, not hours since midnight: the day the clocks
+        // change has 23 or 25 of them, and its morning still ends at noon.
+        func at(_ base: Date, _ hour: Int) -> Date {
+            if hour == 0 { return base }
+            if hour == 24 { return calendar.date(byAdding: .day, value: 1, to: base)! }
+            return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: base)!
+        }
         func cut(_ phrase: String) -> String {
             lower.replacingOccurrences(of: " " + phrase + " ", with: " ").trimmingCharacters(in: .whitespaces)
         }
@@ -282,7 +295,7 @@ enum DayThreads {
                             label: label, rest: cut(phrase))
             }
         }
-        for phrase in ["earlier today", "today", "so far today"] where lower.contains(" " + phrase + " ") {
+        for phrase in ["earlier today", "so far today", "today"] where lower.contains(" " + phrase + " ") {
             return Span(from: today, to: day(1), label: "From today", rest: cut(phrase))
         }
         for phrase in ["yesterday"] where lower.contains(" " + phrase + " ") {

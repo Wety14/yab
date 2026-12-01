@@ -153,6 +153,13 @@ final class Agents: ObservableObject {
         /// Your own words for the messages still to go, oldest first: its
         /// chat shows them in place of the prompt wrapped around them.
         var saying: [String] = []
+        /// Messages sent, heard back or not: the transcript follows each
+        /// down. The last `queue.count` of `saying` wait in the queue, not
+        /// sent until it lets them go; Claude Code says one back the moment
+        /// it goes, so those heard back are counted too.
+        var sends: Int { echoed + max(0, saying.count - queue.count) }
+        /// Of `saying`, those heard back since this session was made.
+        var echoed = 0
         /// Words steered into the turn going on, not yet heard back: they
         /// stand in that turn, not in one of their own.
         var steering = 0
@@ -497,7 +504,7 @@ final class Agents: ObservableObject {
         if now != calling { calling = now }
     }
     /// Waiting on a session to change: long polls from `agent-wait`.
-    private var waiters: [String: [() -> Void]] = [:]
+    private var waiters: [String: [@MainActor @Sendable () -> Void]] = [:]
     private var calm: DispatchWorkItem?
     /// Per attached session, the moment it will have gone quiet (AgentFeed.rest).
     private var quieting: [String: DispatchWorkItem] = [:]
@@ -654,6 +661,7 @@ final class Agents: ObservableObject {
             session.resent -= 1
             return
         }
+        if !session.saying.isEmpty { session.echoed += 1 }
         let words = session.saying.isEmpty ? Agents.unsaid(text) : session.saying.removeFirst()
         var item = ChatItem(id: UUID().uuidString, kind: .asked, text: words, state: .done)
         if !session.carrying.isEmpty { item.detail = session.carrying.removeFirst().joined(separator: "\n") }
@@ -868,9 +876,9 @@ final class Agents: ObservableObject {
         changed(session)
     }
 
-    func wait(_ id: String, seconds: Double, _ then: @escaping () -> Void) {
+    func wait(_ id: String, seconds: Double, _ then: @escaping @MainActor @Sendable () -> Void) {
         var fired = false
-        let once = { if !fired { fired = true; then() } }
+        let once: @MainActor @Sendable () -> Void = { if !fired { fired = true; then() } }
         waiters[id, default: []].append(once)
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: once)
     }
@@ -950,8 +958,31 @@ final class Agents: ObservableObject {
     }
 
     func detach(_ id: String) {
+        leftUntil[id] = nil
         guard let session = session(id), session.state == .attached, !session.script else { return }
         finish(session, .done)
+    }
+
+    /// Sessions a terminal left waiting for the person (`yab settings --session`), and when each ends unused.
+    private(set) var leftUntil: [String: Date] = [:]
+
+    func leave(_ id: String, for life: TimeInterval = Mcp.keptFor, now: Date = Date()) {
+        guard let session = session(id), session.state == .attached, !session.script else { return }
+        leftUntil[id] = now.addingTimeInterval(life)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(life))
+            self?.expireLeft()
+        }
+    }
+
+    /// A call in a left session: its time starts again.
+    func used(_ id: String?, now: Date = Date()) {
+        guard let id, leftUntil[id] != nil else { return }
+        leave(id, now: now)
+    }
+
+    func expireLeft(now: Date = Date()) {
+        for (id, until) in leftUntil where until <= now { detach(id) }
     }
 
     // MARK: - agents the browser starts
@@ -1207,7 +1238,7 @@ final class Agents: ObservableObject {
         // a connected Claude or Codex on the login shell's PATH.
         let known = Shell.cachedTerminal ?? (AgentLaunch.needsTerminal(.shared) ? nil : Shell.cached)
         return preferred(connected: AgentSetupModel.clis.filter { cli in
-            AgentPlan.of(cli)?.tools == true && (cli == "gemini" ? GeminiAccount.shared.ready : AgentSetup.connected(cli))
+            AgentPlan.of(cli)?.tools == true && (cli == "gemini" ? GeminiAccount.shared.available : AgentSetup.connected(cli))
         }, found: known, codexFirst: codexFirst)
     }
 
@@ -2695,7 +2726,7 @@ final class Agents: ObservableObject {
     /// works. Filing it into the subject pages is the daily pass's job.
     static func extractionPrompt(_ session: Session) -> String {
         if let project = Projects.shared.project(session.project), project.memoryOn { return projectExtraction(session, project) }
-        let clock = DateFormatter()
+        let clock = AppDates.formatter()
         clock.dateFormat = "HH:mm"
         return """
         Now, quietly (the user sees nothing of this turn), keep this task's episodic memory. Look back \
@@ -3621,6 +3652,7 @@ final class Agents: ObservableObject {
                     continue
                 }
                 // What it was told, said back: in your words.
+                if item.kind == .asked, !session.saying.isEmpty { session.echoed += 1 }
                 if item.kind == .asked { item.text = session.saying.isEmpty ? Agents.unsaid(item.text) : session.saying.removeFirst() }
                 if item.kind == .asked, !session.carrying.isEmpty { item.detail = session.carrying.removeFirst().joined(separator: "\n") }
                 if item.kind == .asked, !session.attaching.isEmpty { session.sent[item.id] = session.attaching.removeFirst() }
@@ -5088,7 +5120,16 @@ enum Shell {
 /// `yab agent "task"`: a task started in the running browser, followed here
 /// the way `aside "…"` is.
 enum AgentCLI {
-    static func run(_ args: [String]) -> Never {
+    static let verbs: Set<String> = ["steer", "queue", "memory", "stop", "list"]
+
+    /// Whether `arg` is one of `verbs` rather than a task's first word:
+    /// only after `yab agent` or from `yab session`, so "yab list my open
+    /// pull requests" is a task.
+    static func isVerb(_ arg: String, first: Bool, verbs allowed: Bool) -> Bool {
+        allowed && first && verbs.contains(arg)
+    }
+
+    static func run(_ args: [String], verbs allowed: Bool = true) -> Never {
         // Each step as it happens, even into a pipe.
         setvbuf(stdout, nil, _IOLBF, 0)
         let socket = Wire.socket(args)
@@ -5112,12 +5153,12 @@ enum AgentCLI {
             case "--wait-person": skip = true
             // The word other agent CLIs use for it, so the same flag works here.
             case "--permission": access = args[safe: i + 1] == "full-access" ? "full" : "browser"; skip = true
-            case "steer" where words.isEmpty, "queue" where words.isEmpty:
+            case "steer" where isVerb(arg, first: words.isEmpty, verbs: allowed), "queue" where isVerb(arg, first: words.isEmpty, verbs: allowed):
                 let text = args.dropFirst(i + 2).filter { $0 != "--socket" && $0 != socket }.joined(separator: " ")
                 let got = Wire.ask(socket, ["do": arg == "steer" ? "agent-steer" : "agent-queue", "session": args[safe: i + 1] ?? "", "text": text])
                 print(got["error"] as? String ?? (arg == "steer" ? "Steered." : "Queued."))
                 exit(got["error"] == nil ? 0 : 1)
-            case "memory" where words.isEmpty:
+            case "memory" where isVerb(arg, first: words.isEmpty, verbs: allowed):
                 let query = args.dropFirst(i + 1).filter { $0 != "--socket" && $0 != socket }.joined(separator: " ")
                 if query.isEmpty {
                     let got = Wire.ask(socket, ["do": "agent-memory-read", "file": "memory"])
@@ -5127,11 +5168,11 @@ enum AgentCLI {
                     for hit in got["hits"] as? [[String: Any]] ?? [] { print("\(hit["file"] ?? ""):\(hit["line"] ?? "")  \(hit["text"] ?? "")") }
                 }
                 exit(0)
-            case "stop" where words.isEmpty:
+            case "stop" where isVerb(arg, first: words.isEmpty, verbs: allowed):
                 let got = Wire.ask(socket, ["do": "agent-stop", "session": args[safe: i + 1] ?? ""])
                 print(got["error"] as? String ?? "Stopped.")
                 exit(got["error"] == nil ? 0 : 1)
-            case "list" where words.isEmpty:
+            case "list" where isVerb(arg, first: words.isEmpty, verbs: allowed):
                 let got = Wire.ask(socket, ["do": "agents"])
                 if let error = got["error"] as? String { FileHandle.standardError.write(Data((error + "\n").utf8)); exit(1) }
                 let all = got["agents"] as? [[String: Any]] ?? []

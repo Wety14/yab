@@ -555,7 +555,7 @@ final class Tab: ObservableObject, Identifiable, Relaying {
     var store: WKWebsiteDataStore { madeConfiguration?.websiteDataStore ?? laterStore ?? configuration.websiteDataStore }
     /// Whether its page was made with the extension controller in it: every
     /// ordinary tab, and a private one only when extensions were allowed
-    /// there as it was made (a controller can't be added to a page later).
+    /// there as it was made (a controller can't be added to a page later). 
     @available(macOS 15.4, *)
     var carriesExtensions: Bool { configuration.webExtensionController != nil }
     /// The extension controller its page's configuration carries, its

@@ -5,7 +5,7 @@ import WebKit
 //
 // An extension's manifest can name sites whose pages may talk to it:
 // chrome.runtime.sendMessage(extensionID, message) or connect(extensionID)
-// from the page, heard in the extension's worker as
+// from the page, heard in the extension's worker as 
 // runtime.onMessageExternal or onConnectExternal. Claude for Chrome signs in
 // this way (claude.ai hands its worker the OAuth redirect), as do 1Password's
 // Add Browser, Bitwarden's desktop handoff and clippers' sign-ins. WebKit

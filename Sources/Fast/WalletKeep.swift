@@ -417,7 +417,7 @@ extension Browser {
                     if offer.address == nil { offer.address = old.address }
                     offer.sites.formUnion(old.sites)
                 }
-                offer.parked = tab.id != activeID
+                offer.parked = tab.id != self.activeID
                 withAnimation(Motion.reshape) { tab.payOffer = offer }
             }
         }
@@ -449,7 +449,7 @@ extension Browser {
                 guard let self, let tab, !ok, tab.payOffer == nil else { return }
                 var back = offer
                 back.refused = true
-                back.parked = tab.id != activeID
+                back.parked = tab.id != self.activeID
                 withAnimation(Motion.reshape) { tab.payOffer = back }
             }
         }

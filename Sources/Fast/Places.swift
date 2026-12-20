@@ -871,7 +871,7 @@ extension Browser {
     func weighPasswords() {
         let reading = UUID()
         query.stock.passwordAnalysis = reading
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let analysis = Vault.analysis()
             var groups: [String: Int] = [:]
             for (_, value) in analysis { groups[value.group, default: 0] += 1 }
@@ -881,7 +881,7 @@ extension Browser {
             }
             let weak = Set(analysis.filter(\.value.weak).map(\.key))
             let owned = analysis.mapValues(\.group)
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self, self.query.place == .passwords,
                       self.query.stock.passwordAnalysis == reading else { return }
                 self.replacePasswordWarnings(PasswordListWarnings(
@@ -1194,10 +1194,10 @@ extension Browser {
     func countSources(_ place: FieldPlace) {
         if place == .bookmarks { return countBookmarkSources() }
         query.stock.sources = nil
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = Chromium.installed()
             let wallets = found.map { (source: $0, cards: 0, addresses: 0) }
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self, self.query.place == place else { return }
                 if place == .autofill { self.query.stock.wallets = wallets }
                 self.query.stock.sources = found.map { source in
@@ -1220,9 +1220,9 @@ extension Browser {
             self.query.stock.trouble = nil
             self.bringPasswords(source)
         }
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome = Result { try Chromium.read(source) }
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self else { return }
                 switch outcome {
                 case .success(let found):

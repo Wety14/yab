@@ -413,9 +413,9 @@ extension Browser {
             }
             return
         }
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let kept = Vault.save(host: login.host, user: login.user, password: login.password, used: Date(), clear: login.clear, space: login.space)
-            DispatchQueue.main.async { [weak self, weak tab] in
+            DispatchQueue.main.async { [weak tab] in
                 PasswordSaveDecision.endSave(login)
                 if kept {
                     self?.savedPasswordChanged()

@@ -426,7 +426,7 @@ extension Browser {
                 guard let self, !kept, let tab, tab.offer == nil else { return }
                 var back = offer
                 back.stage = .refused
-                back.parked = tab.id != activeID
+                back.parked = tab.id != self.activeID
                 back.folding = false
                 back.flying = false
                 back.fromKey = false

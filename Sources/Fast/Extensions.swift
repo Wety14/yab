@@ -2025,7 +2025,7 @@ final class Extensions: NSObject, ObservableObject {
         unload(id)
         guard await load(item), let context = contexts[id] else { return }
         trace(id, "restart woke the worker")
-        try? await context.loadBackgroundContent()
+        Task { try? await context.loadBackgroundContent() }
     }
 
     /// WebKit's error arrays can contain dangling NSErrors, including the

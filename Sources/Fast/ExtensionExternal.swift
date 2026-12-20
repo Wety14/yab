@@ -214,7 +214,7 @@ final class ExtensionExternal {
                     self.pagePorts[key] = nil
                     return reply(["error": Self.noReceiver])
                 }
-                Task { try? await link.sendMessage(["__yabExternal": "connect", "port": key, "name": body["name"] as? String ?? "", "sender": sender]) }
+                try? await link.sendMessage(["__yabExternal": "connect", "port": key, "name": body["name"] as? String ?? "", "sender": sender])
                 reply(["ok": true])
             }
         case "post", "disconnect":

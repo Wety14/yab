@@ -1216,14 +1216,14 @@ extension Browser {
         let source = source.authorizingImport()
         query.stock.bringing = source.name
         query.stock.keeping = nil
-        let retry = FieldAction(id: "retry", title: "Try Again", symbol: "yab.reload") {
-            self.query.stock.trouble = nil
-            self.bringPasswords(source)
-        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome = Result { try Chromium.read(source) }
             DispatchQueue.main.async {
                 guard let self else { return }
+                let retry = FieldAction(id: "retry", title: "Try Again", symbol: "yab.reload") {
+                    self.query.stock.trouble = nil
+                    self.bringPasswords(source)
+                }
                 switch outcome {
                 case .success(let found):
                     // Kept one by one, the count said as it goes.

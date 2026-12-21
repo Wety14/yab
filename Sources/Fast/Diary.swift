@@ -242,7 +242,8 @@ final class Diary: @unchecked Sendable {
                     }
                 }
             }
-            DispatchQueue.main.async { done(seen) }
+            let found = seen
+            DispatchQueue.main.async { done(found) }
         }
     }
 
@@ -405,7 +406,8 @@ final class Diary: @unchecked Sendable {
                 guard row.count == 2, let host = row[0] as? String, let at = row.double(1) else { continue }
                 out[host] = Date(timeIntervalSince1970: at)
             }
-            DispatchQueue.main.async { done(out) }
+            let visits = out
+            DispatchQueue.main.async { done(visits) }
         }
     }
 
@@ -457,7 +459,8 @@ final class Diary: @unchecked Sendable {
                 }
                 self.drop(keys: keys)
             }
-            DispatchQueue.main.async { done(taken) }
+            let forgotten = taken
+            DispatchQueue.main.async { done(forgotten) }
         }
     }
 
